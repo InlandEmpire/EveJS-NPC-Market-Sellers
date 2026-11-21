@@ -1,0 +1,28 @@
+{
+  "enabled": true,
+  "dryRun": false,
+  "tickIntervalMinutes": 15,
+  "initialDelaySeconds": 60,
+  "priceCheck": true,
+  "chanceAtReference": 0.35,
+  "fullChancePriceRatio": 1.0,
+  "minimumPriceRatio": 0.7,
+  "batchMinPercent": 0.01,
+  "batchMaxPercent": 10,
+  "batchSkew": 2,
+  "maxFillsPerTick": 50,
+  "includeCorporationOrders": false,
+  "onlyTypeIDs": [],
+  "excludeTypeIDs": [],
+  "offlineCatchUp": {
+    "enabled": false,
+    "maxHours": 24,
+    "checksPerTick": 12
+  },
+  "reference": {
+    "source": "auto",
+    "esiPricesUrl": "https://esi.evetech.net/latest/markets/prices/?datasource=tranquility",
+    "cacheHours": 12,
+    "timeoutMs": 8000
+  }
+}
