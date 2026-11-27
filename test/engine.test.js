@@ -267,6 +267,67 @@ test("replayed checks fill orders and say so", async () => {
   assert.equal(w.orders.get("1").remaining, 996);
 });
 
+test("a fill is written to the sales log and the order's statistics", async () => {
+  const w = world();
+  w.addBuy("1");
+  w.escrow.get("1").ownerId = 90000042; // the placing character
+  let n = 0;
+  const engine = w.build({}, {random: () => [0.1, 0.999999][n++] ?? 0.9, now: () => 5000});
+  await engine.tick();
+  const [entry] = engine.activity({characterID: 90000042});
+  assert.equal(entry.orderID, "1");
+  assert.equal(entry.quantity, 99);
+  assert.equal(entry.isk, 9900);
+  assert.equal(entry.remainingAfter, 901);
+  assert.equal(entry.referencePrice, 100);
+  assert.equal(Math.round(entry.chancePercent), 35);
+  assert.deepEqual(engine.activity({characterID: 1}), [], "other characters do not see it");
+  assert.equal(engine.orderStats("1").units, 99);
+  assert.equal(w.saved().activity.length, 1, "persisted");
+});
+
+test("assess explains why an order will or will not fill", () => {
+  const w = world();
+  const engine = w.build();
+  const order = {price: 100, remaining: 1000, minVolume: 1, typeID: 34, isCorp: false};
+  const fair = engine.assess(order, {price: 100, source: "eveAverage"});
+  assert.equal(fair.reason, "eligible");
+  assert.equal(fair.eligible, true);
+  assert.equal(Math.round(fair.chancePercent), 35);
+  assert.equal(fair.pricePercent, 100);
+  assert.deepEqual([fair.minBatch, fair.maxBatch], [1, 99]);
+  assert.ok(Math.abs(fair.expectedChecks - 1 / 0.35) < 1e-9);
+  assert.equal(engine.assess({...order, price: 50}, {price: 100}).reason, "lowball");
+  assert.equal(engine.assess(order, null).reason, "no_reference");
+  assert.equal(engine.assess({...order, isCorp: true}, {price: 100}).reason, "corporation");
+  engine.setConfig(normalizeConfig({enabled: false}));
+  const paused = engine.assess(order, {price: 100});
+  assert.equal(paused.reason, "disabled");
+  assert.equal(paused.eligible, false);
+  assert.ok(paused.chancePercent > 0, "the chance it would have is still shown");
+  engine.setConfig(normalizeConfig({excludeTypeIDs: [34]}));
+  assert.equal(engine.assess(order, {price: 100}).reason, "excluded_type");
+});
+
+test("a paused engine touches nothing", async () => {
+  const w = world();
+  w.addBuy("1");
+  const engine = w.build({enabled: false}, {random: () => 0});
+  const result = await engine.tick();
+  assert.equal(result.state, "disabled");
+  assert.deepEqual(w.daemon.calls, []);
+});
+
+test("preview shows a fair price even with the price check off", async () => {
+  const w = world();
+  const engine = w.build({priceCheck: false}, {reference: 120});
+  const preview = await engine.preview({price: 60, remaining: 10, minVolume: 1, typeID: 34, regionID: 1});
+  assert.equal(preview.referencePrice, 120);
+  assert.equal(preview.pricePercent, 50);
+  assert.equal(preview.reason, "eligible", "flat chance applies");
+  assert.equal(Math.round(preview.chancePercent), 35);
+});
+
 test("first run ever and dry run replay nothing", async () => {
   const w = world();
   w.addBuy("1");

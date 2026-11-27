@@ -1,7 +1,7 @@
 {
   "enabled": true,
   "dryRun": false,
-  "tickIntervalMinutes": 15,
+  "tickIntervalMinutes": 1,
   "initialDelaySeconds": 60,
   "priceCheck": true,
   "chanceAtReference": 0.35,
@@ -15,7 +15,7 @@
   "onlyTypeIDs": [],
   "excludeTypeIDs": [],
   "offlineCatchUp": {
-    "enabled": false,
+    "enabled": true,
     "maxHours": 24,
     "checksPerTick": 12
   },

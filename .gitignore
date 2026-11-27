@@ -1,0 +1,4 @@
+dist/
+_state/
+*.tmp
+_backup-*/
