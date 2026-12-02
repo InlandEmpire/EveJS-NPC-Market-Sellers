@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+- **EveJS 261130.2.** Checked against the 261130.2 market service, game store
+  and market daemon. The buy-order fill routine, seeded sell settlement, escrow
+  records, order notices and the market daemon calls the mod uses are
+  unchanged. The game store no longer flushes market escrow records and wallet
+  changes to disk on every write. It now saves them in batches, and the mod
+  follows that. 261126.2 and 261115.2 stay supported.
+- `node tools/check-evejs.js <EveJS-Server>` checks an EveJS installation for
+  everything the mod uses, without starting it. `EVEJS_ROOT=<EveJS-Server>
+  node --test test/` runs the same check as a test.
+
 ## 1.0.0
 
 First stable release. Tested on a live EveJS 261126.2 server.

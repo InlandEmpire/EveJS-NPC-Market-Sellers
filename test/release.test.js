@@ -28,11 +28,12 @@ function readZip(file) {
   return entries;
 }
 
-test("manifest declares updates, the Mods menu and EveJS 261126.2", () => {
+test("manifest declares updates, the Mods menu and EveJS 261126.2 and 261130.2", () => {
   assert.equal(manifest.updates.provider, "github");
   assert.equal(manifest.updates.repository, "InlandEmpire/EveJS-NPC-Market-Sellers");
   assert.equal(manifest.updates.tagPrefix, "v");
   assert.ok(manifest.compatibility.evejsVersions.includes("261126.2"));
+  assert.ok(manifest.compatibility.evejsVersions.includes("261130.2"));
   assert.equal(manifest.clientMenu.entrypoint, "client/menu.py");
   assert.ok(manifest.settings.files.some((file) => file.base === "mod" && file.path === "config/sellers.json"),
     "the settings file is preserved across updates");

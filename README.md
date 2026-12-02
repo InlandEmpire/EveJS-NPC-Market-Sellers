@@ -42,12 +42,13 @@ nothing in the EVE client is patched on disk.
 
 ## Status
 
-Written for **EveJS 261126.2** (and 261115.2), **Native Windows**.
+Written for **EveJS 261130.2** (and 261126.2, 261115.2), **Native Windows**.
 
 **Tested:** version 1.0.0 was run on a live EveJS 261126.2 server with the EVE
-client (build 3724492). The EveJS 261126.2 market service still has the
-buy-order fill routine, seeded sell settlement, escrow records and order
-notices the mod uses, unchanged. Automated tests cover the engine, settings
+client (build 3724492). Version 1.0.1 was checked offline against EveJS
+261130.2. Its market service still has the buy-order fill routine, seeded sell
+settlement, escrow records and order notices the mod uses, unchanged. Its
+market daemon answers the mod's calls the same way. Automated tests cover the engine, settings
 saving, the in-game window's server calls and the release package, and run the
 client window code against stand-ins for the EVE UI using the server's real
 answers.
@@ -156,8 +157,13 @@ actually off is counted, and the queue survives a restart.
 
 ```sh
 node --test test/            # Node 22+; the client check also needs Python 3
+node tools/check-evejs.js <path to EveJS-Server>  # does this EveJS still have what the mod uses?
 node tools/build-release.js  # dist/NPC-Market-Sellers-<version>.zip + .update.json
 ```
+
+`check-evejs.js` does not start EveJS or open its database. With
+`EVEJS_ROOT=<path to EveJS-Server>` set, `node --test test/` runs it too. When
+a new EveJS version passes, add it to `compatibility.evejsVersions`.
 
 MIT licensed. Loader pattern and order bridge follow
 [NPC Market Liquidity](https://github.com/inerdy/EveJS-Mod-Collection) (MIT).
