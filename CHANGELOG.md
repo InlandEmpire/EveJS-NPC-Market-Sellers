@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.2
+
+- **Fixed: buy orders in Upwell structures were never filled.** Since EveJS
+  261126.2 the market only shows a structure's sell orders to a match that
+  carries the buyer's session, and the EveJS routine the mod used to fill a buy
+  order passes none. Every winning roll at a structure matched nothing and was
+  quietly undone. The mod now hands EveJS the buying character's session (the
+  live one if online, otherwise one built from the character record). Orders
+  in NPC stations were not affected.
+- A winning roll that EveJS does not fill is now counted (`unmatched=` in the
+  console's tick line) and logged, instead of disappearing without a trace.
+- Offline catch-up checks are no longer used up while there is no buy order to
+  roll on; they wait until there is one.
+- *Run a check now* and the console now count buy orders, not buy orders times
+  catch-up passes, and report replayed catch-up checks and unfilled rolls.
+- The temporary NPC sell order carries EveJS's own station details, as EveJS's
+  own orders do since 261126.2.
+
 ## 1.0.1
 
 - **EveJS 261130.2.** Checked against the 261130.2 market service, game store

@@ -6,7 +6,7 @@ const Module = require("node:module");
 const path = require("node:path");
 
 const MOD_ID = "npc-market-sellers";
-const MOD_VERSION = "1.0.1";
+const MOD_VERSION = "1.0.2";
 const SERVICE_NAME = "npcMarketSellers";
 const EVEJS_ROOT = path.resolve(process.env.EVEJS_ROOT || path.resolve(__dirname, "..", ".."));
 const SERVICE_MANAGER_SUFFIX = `${path.sep}server${path.sep}src${path.sep}services${path.sep}serviceManager.js`;
@@ -27,6 +27,10 @@ const INTERNALS_SNIPPET = `
     module.exports[${INTERNALS_KEY}] = {
       applyBuyOrderCrossingAfterModify:
         typeof applyBuyOrderCrossingAfterModify === "function" ? applyBuyOrderCrossingAfterModify : null,
+      matchSellOrdersForBuyer:
+        typeof matchSellOrdersForBuyer === "function" ? matchSellOrdersForBuyer : null,
+      buildNativeStationMetadata:
+        typeof buildNativeStationMetadata === "function" ? buildNativeStationMetadata : null,
       notifyOwnOrdersChanged:
         typeof notifyOwnOrdersChanged === "function" ? notifyOwnOrdersChanged : null,
       seedSellSupported:

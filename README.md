@@ -147,7 +147,9 @@ actually off is counted, and the queue survives a restart.
 
 ## Limits
 
-- Orders in player-owned structures are untested and may simply never fill.
+- Orders in player-owned (Upwell) structures fill only while the buying
+  character still has market access there (the structure's own access rules
+  decide). From 1.0.2 on; earlier versions never filled them on EveJS 261126.2+.
 - The window lists personal buy orders; corporation orders are filled (when
   enabled) but not listed.
 - Window text is English (the Mods menu label is translated).

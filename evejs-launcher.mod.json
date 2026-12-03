@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "id": "npc-market-sellers",
   "displayName": "NPC Market Sellers",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "NPC sellers periodically fill your buy orders in random batches when your bid is fair. The inverse of NPC Market Buyers. In game: fair-price advice in the Buy window, and Mods -> NPC Market Sellers lists your buy orders with their chances, recent NPC sales and the settings.",
   "kind": "loader",
   "supportedBackends": ["native"],

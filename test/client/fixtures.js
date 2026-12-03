@@ -63,7 +63,8 @@ async function main(output) {
     hasPendingSaga: () => false,
     activity: (options) => engine.activity(options),
     totals: () => engine.totals(),
-    runOnce: async () => ({state: "ok", rolled: 3, fills: 1, units: 12}),
+    runOnce: async () => ({state: "ok", orders: 3, rolled: 39, fills: 1, units: 12, unmatched: 2,
+      offlineChecks: 12, offlinePending: 100}),
   };
   const handlers = createHandlers({getService: () => service, hasStaff: () => true, version: "test"});
   const session = {characterID: 90000001};

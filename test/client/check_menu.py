@@ -319,7 +319,9 @@ check(find(window, 'is not a number'), 'bad number is reported, not sent')
 window.SelectPage('orders')
 window.SelectPage('orders')
 window._RunClicked()
-check(find(window, 'Check done'), 'run-now result shown')
+check(find(window, 'Check done: 3 buy orders rolled, 1 deliveries'), 'run-now counts orders, not catch-up passes')
+check(find(window, 'Replayed 12 catch-up checks'), 'run-now reports catch-up')
+check(find(window, '2 winning rolls could not be filled'), 'run-now reports unfilled winning rolls')
 
 # Buy window: advanced order
 buy = MarketActionWindow()

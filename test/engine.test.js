@@ -9,14 +9,16 @@ const quiet = {info() {}, warn() {}};
 // In-memory stand-in for the market daemon plus the parts of EveJS the engine
 // touches. The crossing hook imitates EveJS: it matches NPC sell rows from the
 // (bridged) book, fills both orders and rewrites the escrow record.
-function world({hookMatches = true, seedSellSupported = true} = {}) {
+function world({hookMatches = true, seedSellSupported = true, matcher = false} = {}) {
   const orders = new Map();
   const escrow = new Map();
   const delivered = [];
+  const placements = [];
+  const matcherCalls = [];
   let nextID = 1000;
   const view = (o) => ({order_id: o.id, owner_id: o.owner, is_corp: o.corp, state: o.state, source: o.source,
     row: {order_id: o.id, price: o.price, vol_remaining: o.remaining, type_id: o.type, bid: o.bid,
-      min_volume: o.minVolume, station_id: 60003760, region_id: 10000002, solar_system_id: 30000142,
+      min_volume: o.minVolume, station_id: o.station || 60003760, region_id: 10000002, solar_system_id: 30000142,
       range_value: -1, source: o.source}});
   const daemon = {
     calls: [],
@@ -31,7 +33,9 @@ function world({hookMatches = true, seedSellSupported = true} = {}) {
       if (method === "PlaceOrder") {
         const id = String(nextID++);
         orders.set(id, {id, owner: params.owner_id, corp: false, state: "open", source: params.source,
-          price: params.price, remaining: params.quantity, type: params.type_id, bid: params.bid, minVolume: 1});
+          price: params.price, remaining: params.quantity, type: params.type_id, bid: params.bid, minVolume: 1,
+          station: params.station_id});
+        placements.push(params);
         return {order_id: id};
       }
       if (method === "CancelOrder") { orders.get(String(params.order_id)).state = "cancelled"; return {}; }
@@ -47,29 +51,52 @@ function world({hookMatches = true, seedSellSupported = true} = {}) {
   };
   const bridged = {call: null};
   const notices = [];
+  const STRUCTURE = 1030000000000;
+  // EveJS 261126.2: sell rows in an Upwell structure are only visible to a
+  // match that carries a session with market access there.
+  const visible = (row, session) => Number(row.station_id) < STRUCTURE || Boolean(session && session.charid);
+  async function cross({buyOrderID, price, want, session}) {
+    const buy = orders.get(String(buyOrderID));
+    const book = await bridged.call("GetOrders", {region_id: 10000002, type_id: buy.type});
+    const sell = hookMatches
+      ? book.sells.find((r) => r.source === "seed" && r.price <= price && visible(r, session))
+      : null;
+    if (!sell) return 0;
+    const quantity = Math.min(want, sell.vol_remaining);
+    const sellOrder = orders.get(String(sell.order_id));
+    sellOrder.remaining -= quantity; if (sellOrder.remaining === 0) sellOrder.state = "filled";
+    buy.remaining -= quantity; if (buy.remaining === 0) buy.state = "filled";
+    delivered.push({owner: buy.owner, type: buy.type, quantity});
+    escrow.set(buy.id, {...escrow.get(buy.id), orderId: buy.id, escrowType: "buy", remainingQuantity: buy.remaining, escrowAmount: price * buy.remaining});
+    return quantity;
+  }
   const hooks = {
     seedSellSupported,
     reasonPartial: "PartialFill",
     reasonFilled: "Filled",
     notifyOwnOrdersChanged: (characterID, orders, reason) => { notices.push({characterID, reason, remaining: orders[0].row.vol_remaining}); },
+    // Like EveJS's, it passes no session on to the matcher.
     async applyBuyOrderCrossingAfterModify(session, order, price) {
       const buy = orders.get(String(order.order_id));
       const want = order.row.vol_remaining;
-      const book = await bridged.call("GetOrders", {region_id: 10000002, type_id: buy.type});
-      const sell = hookMatches ? book.sells.find((r) => r.source === "seed" && r.price <= price) : null;
-      if (!sell) { // EveJS rewrites escrow from the volume it was shown
+      const bought = await cross({buyOrderID: order.order_id, price, want, session: null});
+      if (!bought) { // EveJS rewrites escrow from the volume it was shown
         escrow.set(buy.id, {orderId: buy.id, escrowType: "buy", remainingQuantity: want, escrowAmount: price * want});
         return {state: "open", vol_remaining: want};
       }
-      const quantity = Math.min(want, sell.vol_remaining);
-      const sellOrder = orders.get(String(sell.order_id));
-      sellOrder.remaining -= quantity; if (sellOrder.remaining === 0) sellOrder.state = "filled";
-      buy.remaining -= quantity; if (buy.remaining === 0) buy.state = "filled";
-      delivered.push({owner: buy.owner, type: buy.type, quantity});
-      escrow.set(buy.id, {orderId: buy.id, escrowType: "buy", remainingQuantity: buy.remaining, escrowAmount: price * buy.remaining});
       return {state: buy.state, vol_remaining: buy.remaining};
     },
   };
+  if (matcher) {
+    hooks.matchSellOrdersForBuyer = async (args) => {
+      matcherCalls.push(args);
+      const boughtQuantity = await cross({
+        buyOrderID: args.crossingOrderID, price: args.maxPrice, want: args.requestedQuantity, session: args.session,
+      });
+      return {boughtQuantity};
+    };
+    hooks.buildNativeStationMetadata = (stationID) => ({station_id: stationID, region_id: 10000002});
+  }
   const escrowState = {
     listEscrowRecords: () => [...escrow.values()],
     getEscrowRecord: (id) => escrow.get(String(id)),
@@ -77,16 +104,20 @@ function world({hookMatches = true, seedSellSupported = true} = {}) {
   };
   let saved = {temporaryOrderIDs: [], totals: {fills: 0, units: 0, isk: 0}};
   const stateStore = {load: () => JSON.parse(JSON.stringify(saved)), save: (s) => { saved = JSON.parse(JSON.stringify(s)); }};
-  const build = (configOverrides = {}, {random = () => 0, reference = 100, state, now} = {}) => {
+  const logged = [];
+  const log = {info: (line) => logged.push(line), warn: (line) => logged.push(line)};
+  const build = (configOverrides = {}, {random = () => 0, reference = 100, state, now, sessionFor} = {}) => {
     if (state) saved = state;
     const engine = new SellerEngine({
       config: normalizeConfig(configOverrides), daemon, escrowState, internals: hooks, stateStore,
-      prices: {reference: async () => (reference ? {price: reference, source: "test"} : null)}, log: quiet, random, now,
+      prices: {reference: async () => (reference ? {price: reference, source: "test"} : null)}, log, random, now,
+      sessionFor,
     });
     bridged.call = createBridgedCall(daemon.call.bind(daemon), engine.temporaryOrderIDs);
     return engine;
   };
-  return {orders, escrow, delivered, notices, daemon, addBuy, build, hooks, saved: () => saved};
+  return {orders, escrow, delivered, notices, daemon, addBuy, build, hooks, placements, matcherCalls, logged,
+    STRUCTURE, saved: () => saved};
 }
 
 test("fills a random batch of a fair buy order and cleans up", async () => {
@@ -326,6 +357,55 @@ test("preview shows a fair price even with the price check off", async () => {
   assert.equal(preview.pricePercent, 50);
   assert.equal(preview.reason, "eligible", "flat chance applies");
   assert.equal(Math.round(preview.chancePercent), 35);
+});
+
+test("buy orders in a structure fill: the matcher gets the buyer's session (EveJS 261126.2)", async () => {
+  const w = world({matcher: true});
+  w.addBuy("1", {station: w.STRUCTURE});
+  w.escrow.get("1").ownerId = 90000042;
+  const sessions = [];
+  let n = 0;
+  const engine = w.build({}, {
+    random: () => [0.1, 0.999999][n++] ?? 0.9,
+    sessionFor: (id) => { sessions.push(id); return {charid: id, characterID: id}; },
+  });
+  const result = await engine.tick();
+  assert.equal(result.fills, 1);
+  assert.equal(result.unmatched, 0);
+  assert.equal(w.orders.get("1").remaining, 901);
+  assert.deepEqual(sessions, [90000042], "session of the character who placed the order");
+  const [call] = w.matcherCalls;
+  assert.equal(call.chargeBuyerWallet, false, "already paid from escrow");
+  assert.equal(call.crossingOrderID, "1");
+  assert.equal(call.requestedQuantity, 99);
+  assert.equal(call.currentStationID, w.STRUCTURE);
+  assert.equal(call.buyerCharacterID, 90000042);
+  assert.deepEqual(w.placements[0].station_metadata, {station_id: w.STRUCTURE, region_id: 10000002});
+});
+
+test("the old session-less route cannot fill a structure order, and says so", async () => {
+  const w = world(); // no matcher exposed: falls back to the after-modify hook
+  w.addBuy("1", {station: w.STRUCTURE});
+  const before = {...w.escrow.get("1")};
+  const result = await w.build({}, {random: () => 0}).tick();
+  assert.equal(result.fills, 0);
+  assert.equal(result.unmatched, 1);
+  assert.ok(w.logged.some((line) => /did not fill a winning roll/.test(line)), "a winning roll that fails is logged");
+  assert.deepEqual(w.escrow.get("1"), before, "escrow put back");
+  assert.equal([...w.orders.values()].filter((o) => !o.bid && o.state === "open").length, 0);
+});
+
+test("catch-up checks wait while there is no order to roll on", async () => {
+  const w = world();
+  const engine = w.build(offlineOn, {random: () => 0.9, now: () => 1000 + 60 * MIN, state: stateAt(1000)});
+  const empty = await engine.tick();
+  assert.equal(empty.offlineChecks, 0);
+  assert.equal(empty.offlinePending, 3, "queue kept");
+  w.addBuy("1");
+  const later = await engine.tick();
+  assert.equal(later.offlineChecks, 3);
+  assert.equal(later.orders, 1, "orders counts the live check only");
+  assert.equal(later.rolled, 4);
 });
 
 test("first run ever and dry run replay nothing", async () => {

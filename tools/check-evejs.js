@@ -84,7 +84,9 @@ function checkEvejs(evejsRoot) {
   if (!internals) {
     problems.push("the loader did not publish the market internals");
   } else {
-    for (const name of ["applyBuyOrderCrossingAfterModify", "notifyOwnOrdersChanged"]) {
+    // matchSellOrdersForBuyer is what fills buy orders in Upwell structures
+    // (it accepts the buyer's session; the after-modify routine passes none).
+    for (const name of ["applyBuyOrderCrossingAfterModify", "matchSellOrdersForBuyer", "notifyOwnOrdersChanged"]) {
       if (typeof internals[name] !== "function") problems.push(`market function ${name} not found`);
     }
     if (internals.seedSellSupported !== true) problems.push("seeded sell settlement not found");

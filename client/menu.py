@@ -1084,8 +1084,15 @@ def _nms_make_window(owner):
                 return
             outcome = result.get('result') or {}
             if outcome.get('state') == 'ok':
-                text = u'Check done: {} orders rolled, {} filled ({} units).'.format(
-                    _nms_units(outcome.get('rolled')), _nms_units(outcome.get('fills')), _nms_units(outcome.get('units')))
+                orders = outcome.get('orders', outcome.get('evaluated'))
+                text = u'Check done: {} buy orders rolled, {} deliveries ({} units).'.format(
+                    _nms_units(orders), _nms_units(outcome.get('fills')), _nms_units(outcome.get('units')))
+                if outcome.get('offlineChecks'):
+                    text += u' Replayed {} catch-up checks ({} queued).'.format(
+                        _nms_units(outcome.get('offlineChecks')), _nms_units(outcome.get('offlinePending')))
+                if outcome.get('unmatched'):
+                    text += u' {} winning rolls could not be filled: see the server console.'.format(
+                        _nms_units(outcome.get('unmatched')))
             else:
                 text = u'Check result: ' + _nms_u(outcome.get('state') or u'unknown')
             self.Refresh()
